@@ -27,12 +27,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
-  if (user) {
+  if (user && request.nextUrl.pathname.startsWith('/admin')) {
     const { data: profile } = await supabase
       .from('users')
       .select('role')
       .eq('id', user.id)
       .single()
+
+    if (!profile || profile.role === 'customer') {
+      return NextResponse.redirect(new URL('/login?error=no_access', request.url))
+    }
 
     if (profile?.role === 'kurir' || profile?.role === 'teknisi') {
       return NextResponse.redirect(new URL('/login?error=no_access', request.url))
