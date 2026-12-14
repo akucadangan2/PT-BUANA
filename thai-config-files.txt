@@ -1,0 +1,115 @@
+﻿===== package.json =====
+{
+  "name": "equipment-retail-service-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.5.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "date-fns": "^4.1.0",
+    "install": "^0.13.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.8",
+    "lucide-react": "^1.45.0",
+    "mapbox-gl": "^3.6.0",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-map-gl": "^7.1.7",
+    "recharts": "^2.15.4",
+    "stripe": "^22.6.2",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.0",
+    "postcss": "^8.4.0",
+    "tailwindcss": "^3.4.0",
+    "typescript": "^5.5.0"
+  }
+}
+===== tailwind.config.ts =====
+import type { Config } from "tailwindcss";
+
+export default {
+  content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
+  theme: {
+    extend: {
+      colors: {
+        ink: "#101828",
+        canvas: "#F7F8FA",
+        surface: "#FFFFFF",
+        primary: { DEFAULT: "#0F6E6E", light: "#E6F2F1" },
+        amber: { DEFAULT: "#C77D1F", light: "#FBF0DF" },
+        danger: "#C0442E",
+        success: "#2F8F5B",
+        line: "#E2E5EA",
+        muted: "#667085",
+      },
+      fontFamily: {
+        display: ["'Space Grotesk'", "sans-serif"],
+        sans: ["'Inter'", "sans-serif"],
+      },
+    },
+  },
+  plugins: [],
+} satisfies Config;
+===== globals.css =====
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+===== actions.ts =====
+'use server'
+
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+
+function anonClient() {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  )
+}
+
+function adminClient() {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
+}
+
+export async function requestAccountDeletion(email: string, password: string) {
+  // Verifikasi kredensial dulu â€” mastiin yang minta hapus emang pemilik akun
+  const anon = anonClient()
+  const { data, error } = await anon.auth.signInWithPassword({ email, password })
+  if (error || !data.user) {
+    throw new Error('Incorrect email or password')
+  }
+
+  const userId = data.user.id
+  const admin = adminClient()
+
+  // Anonim-kan data pribadi
+  await admin.from('users').update({
+    full_name: 'Pengguna Terhapus',
+    phone: null,
+    onesignal_player_id: null,
+    deleted_at: new Date().toISOString(),
+  }).eq('id', userId)
+
+  // Hapus data yang murni personal, gak ada alasan buat dipertahanin
+  await admin.from('customer_addresses').delete().eq('customer_id', userId)
+  await admin.from('favorites').delete().eq('customer_id', userId)
+
+  // Blokir login permanen (hindari cascade delete ke orders/service_requests)
+  await admin.auth.admin.updateUserById(userId, { ban_duration: '876000h' })
+
+  return { success: true }
+}
