@@ -37,7 +37,8 @@ export default function UserTable() {
     setSaving(true)
     setError('')
     try {
-      await createUser(form)
+      const res = await createUser(form)
+      if (!res.ok) { setError(res.error); return }
       setShowForm(false)
       setForm({ email: '', password: '', full_name: '', role: 'staff_gudang', phone: '' })
       load()
